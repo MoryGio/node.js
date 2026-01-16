@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Marketplace</title>
+    <style>
+      body {
+        font-family: Arial;
+        margin: 20px;
+        background: #f4f4f4;
+      }
+      .box {
+        background: #fff;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 15px;
+      }
+      input,
+      textarea,
+      button {
+        width: 100%;
+        padding: 8px;
+        margin: 6px 0;
+      }
+      button {
+        background: #0b5ed7;
+        color: #fff;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      button.delete {
+        background: #dc3545;
+      }
+      .prod {
+        border: 1px solid #ddd;
+        padding: 10px;
+        border-radius: 8px;
+        margin: 10px 0;
+        background: #fff;
+      }
+      .rev {
+        background: #eee;
+        padding: 6px;
+        border-radius: 6px;
+        margin: 6px 0;
+      }
+      .small {
+        color: #666;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Marketplace</h1>
+    <p class="small">API: http://localhost:3000</p>
+
+    <div class="box">
+      <h2>Ajouter un produit (POST /api/products)</h2>
+      <input id="nom" placeholder="nom" />
+      <input id="prix" type="number" placeholder="prix" />
+      <input id="stock" type="number" placeholder="stock" />
+      <input id="categorie" placeholder="categorie (ObjectId)" />
+      <button onclick="addProduct()">Ajouter</button>
+      <div id="msg" class="small"></div>
+    </div>
+
+    <div class="box">
+      <h2>Produits (GET /api/products)</h2>
+      <button onclick="loadProducts()">Rafraîchir</button>
+      <div id="list"></div>
+    </div>
+
+    <script>
+      const API = "http://localhost:3000/api";
+
+      async function getJSON(url, options) {
+        const res = await fetch(url, options);
+        const txt = await res.text();
+        let data = null;
+        try {
+          data = txt ? JSON.parse(txt) : null;
+        } catch {
+          data = txt;
+        }
+        if (!res.ok) throw new Error(data?.error || "Erreur API");
+        return data;
+      }
+
+      async function loadProducts() {
+        const list = document.getElementById("list");
+        list.innerHTML = "Chargement...";
+        try {
+          const products = await getJSON(`${API}/products`);
+          list.innerHTML = "";
+
+          if (!products || products.length === 0) {
+            list.innerHTML = "<p class='small'>Aucun produit.</p>";
+            return;
+          }
+
+          products.forEach((p) => {
+            const div = document.createElement("div");
+            div.className = "prod";
+
+            div.innerHTML = `
+        <b>${p.nom}</b><br>
+        Prix: ${p.prix} € | Stock: ${p.stock}<br>
+        <span class="small">id: ${p._id}</span><br><br>
+
+        <div class="small"><b>Avis</b> (GET /api/reviews/:productId)</div>
+        <div id="r-${p._id}" class="small">Chargement des avis...</div>
+
+        <div style="margin-top:10px" class="small"><b>Ajouter un avis</b> (POST /api/reviews)</div>
+        <textarea id="c-${p._id}" placeholder="commentaire"></textarea>
+        <input id="n-${p._id}" type="number" placeholder="note (1-5)">
+        <input id="a-${p._id}" placeholder="Auteur (ObjectId Users)">
+        <button onclick="addReview('${p._id}')">Ajouter avis</button>
+
+        <button class="delete" onclick="delProduct('${p._id}')">Supprimer (DELETE /api/products/:id)</button>
+      `;
+
+            list.appendChild(div);
+            loadReviews(p._id);
+          });
+        } catch (e) {
+          list.innerHTML = `<p class="small" style="color:#b00">Erreur: ${e.message}</p>`;
+        }
+      }
+
+      async function addProduct() {
+        document.getElementById("msg").textContent = "";
+        const body = {
+          nom: nom.value,
+          prix: Number(prix.value),
+          stock: Number(stock.value),
+          categorie: categorie.value,
+        };
+
+        try {
+          await getJSON(`${API}/products`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+
+          nom.value = "";
+          prix.value = "";
+          stock.value = "";
+          categorie.value = "";
+          document.getElementById("msg").textContent = "Produit ajouté.";
+          loadProducts();
+        } catch (e) {
+          document.getElementById("msg").textContent = "Erreur: " + e.message;
+        }
+      }
+
+      async function delProduct(id) {
+        if (!confirm("Supprimer ce produit ?")) return;
+        try {
+          await getJSON(`${API}/products/${id}`, { method: "DELETE" });
+          loadProducts();
+        } catch (e) {
+          alert("Erreur: " + e.message);
+        }
+      }
+
+      async function loadReviews(productId) {
+        const box = document.getElementById(`r-${productId}`);
+        try {
+          // TA route
+          const reviews = await getJSON(`${API}/reviews/${productId}`);
+          if (!reviews || reviews.length === 0) {
+            box.innerHTML = "Aucun avis.";
+            return;
+          }
+          box.innerHTML = "";
+          reviews.forEach((r) => {
+            const d = document.createElement("div");
+            d.className = "rev";
+            d.innerHTML = `⭐ ${r.note} - ${r.commentaire}`;
+            box.appendChild(d);
+          });
+        } catch (e) {
+          box.innerHTML = "Erreur avis (endpoint).";
+        }
+      }
+
+      async function addReview(productId) {
+        const commentaire = document.getElementById(`c-${productId}`).value;
+        const note = Number(document.getElementById(`n-${productId}`).value);
+        const Auteur = document.getElementById(`a-${productId}`).value;
+
+        const body = { commentaire, note, produit: productId, Auteur };
+
+        try {
+          await getJSON(`${API}/reviews`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+
+          document.getElementById(`c-${productId}`).value = "";
+          document.getElementById(`n-${productId}`).value = "";
+          document.getElementById(`a-${productId}`).value = "";
+
+          loadReviews(productId);
+        } catch (e) {
+          alert("Erreur: " + e.message);
+        }
+      }
+
+      loadProducts();
+    </script>
+  </body>
+</html>
